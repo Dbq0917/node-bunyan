@@ -11,7 +11,27 @@ Known issues:
 
 ## not yet released
 
-(nothing yet)
+- New `durable-file` stream type (`bunyan.DurableFileStream`) for
+  high-volume, crash-aware logging. Records are buffered in a bounded queue
+  (default 128 MiB / 4 records) that applies backpressure instead of growing
+  without limit, flushed in single append-writes so a hard kill cannot leave
+  a half line, recovered from a torn trailing line on open, and drained
+  synchronously on graceful shutdown (`exit`/SIGTERM/SIGINT/SIGHUP). It
+  accepts both JSON strings and `raw` record objects.
+- Every record now carries a standard `service` field, defaulting to the
+  logger `name` (overridable per logger or child). This gives per-service
+  dashboards a stable field to group on.
+- Log field values are snapshotted at log-call time. Plain objects/arrays
+  are deep-copied so later mutation of a shared per-request context (e.g. an
+  inbound `reqId`) cannot rewrite an earlier or in-flight record, which
+  previously cross-wired trace ids between concurrent requests. The snapshot
+  preserves bunyan's safety contract: throwing getters are skipped and
+  circular references collapse to '[Circular]'.
+- `Error` instances nested anywhere in a record (not just a top-level `err`
+  argument) are now serialized with their `message`, `name`, `stack` and own
+  properties, so an error wrapped in a context object no longer renders as an
+  empty `{}`. Errors whose `.stack` was deleted get a synthesized stack, and
+  cross-realm (non-`instanceof Error`) error-like objects are recognized.
 
 ## 2.0.5 (beta)
 

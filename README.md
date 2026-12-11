@@ -48,6 +48,7 @@ record (see below).
   * [stream type: `stream`](#stream-type-stream)
   * [stream type: `file`](#stream-type-file)
   * [stream type: `rotating-file`](#stream-type-rotating-file)
+  * [stream type: `durable-file`](#stream-type-durable-file)
   * [stream type: `raw`](#stream-type-raw)
   * [`raw` + RingBuffer Stream](#raw--ringbuffer-stream)
   * [third-party streams](#third-party-streams)
@@ -1082,6 +1083,100 @@ process.on('SIGUSR2', function () {
 where you'd configure your log rotation to send SIGUSR2 (or some other signal)
 to your process. Any other mechanism to signal your app to run
 `log.reopenFileStreams()` would work as well.
+
+
+## stream type: `durable-file`
+
+A `type === 'durable-file'` stream is a bounded, crash-aware file stream for
+high-volume services (e.g. an API gateway that emits tens of thousands of
+records per second with long quiet periods). It addresses the two failure
+modes of a plain `type: 'file'` stream:
+
+- **Unbounded memory when the channel slows down.** Records are held in a
+  bounded queue. Once `maxBufferBytes` (or `maxPendingRecords`) is reached,
+  the producer is throttled with a synchronous flush instead of buffering an
+  ever-growing backlog on the heap.
+- **Lost and torn records on a hard kill.** Each flush is a single append
+  write ending in a newline, so a record is either entirely on disk or not
+  present at all -- never a half line. On open, any partial trailing line
+  left by a previous hard kill is truncated away. Flushes are scheduled
+  eagerly (on `process.nextTick` plus a short timer), so a `SIGKILL` can only
+  take the handful of records queued since the previous flush; a graceful
+  exit (process `exit`, `SIGTERM`, `SIGINT`, `SIGHUP`) drains the queue
+  synchronously and loses nothing.
+
+It also accepts `type: 'raw'` record objects directly, stringifying them
+internally.
+
+```js
+var log = bunyan.createLogger({
+    name: 'gateway',
+    streams: [{
+        type: 'durable-file',
+        path: '/var/log/gateway.log'
+    }]
+});
+```
+
+<table>
+<tr>
+<th>Field</th>
+<th>Required?</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+<tr>
+<td>path</td>
+<td>Yes</td>
+<td>-</td>
+<td>A file path to which to log. Opened with `O_APPEND`.</td>
+</tr>
+<tr>
+<td>maxBufferBytes</td>
+<td>No</td>
+<td>128 MiB</td>
+<td>Hard ceiling on bytes buffered in memory. When reached, the next write
+flushes synchronously, bounding heap usage and applying backpressure.</td>
+</tr>
+<tr>
+<td>maxPendingRecords</td>
+<td>No</td>
+<td>4</td>
+<td>Hard ceiling on records buffered before a flush. This bounds hard-kill
+loss to at most `maxPendingRecords - 1` records without an fsync per
+record.</td>
+</tr>
+<tr>
+<td>flushIntervalMs</td>
+<td>No</td>
+<td>10</td>
+<td>Fallback timer (ms) that flushes an otherwise-idle stream.</td>
+</tr>
+<tr>
+<td>handleExitSignals</td>
+<td>No</td>
+<td>true</td>
+<td>Flush synchronously on `SIGTERM`/`SIGINT`/`SIGHUP`, then re-raise the
+signal with its default disposition. Set `false` to manage signals
+yourself.</td>
+</tr>
+<tr>
+<td>level</td>
+<td>No</td>
+<td>info</td>
+<td>Severity threshold, as for the other stream types.</td>
+</tr>
+<tr>
+<td>name</td>
+<td>No</td>
+<td>-</td>
+<td>A name for this stream, for use with `log.level(NAME, LEVEL)`.</td>
+</tr>
+</table>
+
+The stream instance is exposed as `logger.streams[i].stream` and provides
+`flush()` (async, takes a callback), `flushSync()`, `end()` and `destroy()`.
+It is also exported as `bunyan.DurableFileStream`.
 
 
 ## stream type: `raw`

@@ -67,6 +67,7 @@ test('cycles', function (t) {
             delete o.hostname;
             delete o.pid;
             delete o.time;
+            delete o.service;
 
             // In change https://github.com/nodejs/node/pull/27685 (part of
             // node v14), how objects with circular references are stringified

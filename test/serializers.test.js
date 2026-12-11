@@ -47,7 +47,13 @@ test('req serializer', function (t) {
     ];
     for (var i = 0; i < bogusReqs.length; i++) {
         log.info({req: bogusReqs[i]}, 'hi');
-        t.equal(records[i].req, bogusReqs[i]);
+        // Plain objects/arrays are deep-snapshotted (independent copy), so
+        // compare structurally; primitives keep identity.
+        if (bogusReqs[i] && typeof (bogusReqs[i]) === 'object') {
+            t.same(records[i].req, bogusReqs[i]);
+        } else {
+            t.equal(records[i].req, bogusReqs[i]);
+        }
     }
 
     // Get http request and response objects to play with and test.
@@ -128,7 +134,11 @@ test('res serializer', function (t) {
     ];
     for (var i = 0; i < bogusRess.length; i++) {
         log.info({res: bogusRess[i]}, 'hi');
-        t.equal(records[i].res, bogusRess[i]);
+        if (bogusRess[i] && typeof (bogusRess[i]) === 'object') {
+            t.same(records[i].res, bogusRess[i]);
+        } else {
+            t.equal(records[i].res, bogusRess[i]);
+        }
     }
 
     // Get http request and response objects to play with and test.
@@ -173,7 +183,11 @@ test('err serializer', function (t) {
     ];
     for (var i = 0; i < bogusErrs.length; i++) {
         log.info({err: bogusErrs[i]}, 'hi');
-        t.equal(records[i].err, bogusErrs[i]);
+        if (bogusErrs[i] && typeof (bogusErrs[i]) === 'object') {
+            t.same(records[i].err, bogusErrs[i]);
+        } else {
+            t.equal(records[i].err, bogusErrs[i]);
+        }
     }
 
     var theErr = new TypeError('blah');
